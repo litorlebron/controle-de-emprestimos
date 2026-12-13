@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js'
 import { db } from './lib'
 import { Calculator, Clock, LayoutDashboard, LogOut, PlusCircle, Users } from 'lucide-react'
 import Dashboard from './Dashboard'
+import { dialogo } from './Dialogo'
 import Login from './Login'
 import Cliente from './Cliente'
 import Juros from './Juros'
@@ -34,7 +35,7 @@ export default function App() {
         ))}
         <div className="mt-auto border-t border-blue-800 pt-3 text-sm">
           <p className="font-semibold">Controle de Empréstimos</p>
-          <button className="mt-2 flex items-center gap-2" onClick={() => confirm('Sair da conta?') && db.auth.signOut()}><LogOut size={18} />Sair da conta</button>
+          <button className="mt-2 flex items-center gap-2" onClick={async () => await dialogo('Deseja sair da conta?', 'Sair') !== null && db.auth.signOut()}><LogOut size={18} />Sair da conta</button>
         </div>
       </aside>
       <main className="mx-auto max-w-7xl p-4 md:p-8">

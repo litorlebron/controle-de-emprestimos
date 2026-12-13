@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loan, LOANS, stats, addDays } from './finance'
+import { dialogo } from './Dialogo'
 import Money from './Money'
 import { brl, data, db, hoje } from './lib'
 
@@ -45,8 +46,8 @@ export function Clientes() {
       <div key={c.id} className="card mb-2 flex items-center gap-3">
         <div className="min-w-0 flex-1 break-words"><Link className="font-semibold text-blue-800 underline" to={`/clientes/${c.id}`}>{c.name}</Link>
           {loans ? (() => { const ls = loans.filter(l => l.client_id === c.id), t = stats(ls); return <p className={`text-sm ${t.situacao === 'Em atraso' ? 'text-red-700' : ''}`}>{t.situacao}. {ls.length} empréstimo(s). Emprestado {brl(t.emprestado)}, recebido {brl(t.recebido)}, pendente {brl(t.pendente)}</p> })() : <p className="animate-pulse text-sm">Carregando…</p>}</div>
-        <button className="link" onClick={() => { const n = clean(prompt('Novo nome', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
-        <button className="link" onClick={() => confirm(`Excluir ${c.name}?`) && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button>
+        <button className="link" onClick={async () => { const n = clean(await dialogo('Novo nome do cliente', 'Salvar', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
+        <button className="link" onClick={async () => await dialogo(`Excluir ${c.name}?`, 'Excluir') !== null && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button>
       </div>
     ))}
   </>)
@@ -69,7 +70,7 @@ export function NovoEmprestimo() {
     if (!total || total < cents) return setMsg('Escolha uma semana ou informe um valor final igual ou maior que o emprestado.')
     const dates = Array.from({ length: count }, (_, i) => due[i])
     if (dates.some(d => !d || d < date)) return setMsg('Preencha os vencimentos com datas a partir do empréstimo.')
-    if (!confirm(`Salvar empréstimo de ${brl(cents / 100)} com valor final de ${brl(total / 100)}?`)) return
+    if (await dialogo(`Salvar empréstimo de ${brl(cents / 100)} com valor final de ${brl(total / 100)}?`, 'Salvar') === null) return
     setBusy(true); setMsg('')
     const { error } = await db.rpc('create_loan_total', { p_total: total / 100, p_id: id, p_client: client, p_principal: cents / 100, p_week: week || 1, p_type: type, p_date: date, p_due: dates })
     setBusy(false)
