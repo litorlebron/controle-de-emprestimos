@@ -42,14 +42,21 @@ export function Clientes() {
     </form>
     <p role="status" className="mb-2 text-sm">{msg || error}</p>
     <input className="input mb-3" placeholder="Pesquisar" value={q} onChange={e => setQ(e.target.value)} />
-    {list.filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => (
-      <div key={c.id} className="card mb-2 flex items-center gap-3">
-        <div className="min-w-0 flex-1 break-words"><Link className="font-semibold text-blue-800 underline" to={`/clientes/${c.id}`}>{c.name}</Link>
-          {loans ? (() => { const ls = loans.filter(l => l.client_id === c.id), t = stats(ls); return <p className={`text-sm ${t.situacao === 'Em atraso' ? 'text-red-700' : ''}`}>{t.situacao}. {ls.length} empréstimo(s). Emprestado {brl(t.emprestado)}, recebido {brl(t.recebido)}, pendente {brl(t.pendente)}. Lucro recebido {brl(t.lucro)} ({t.pct})</p> })() : <p className="animate-pulse text-sm">Carregando…</p>}</div>
-        <button className="link" onClick={async () => { const n = clean(await dialogo('Novo nome do cliente', 'Salvar', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
-        <button className="link" onClick={async () => await dialogo(`Excluir ${c.name}?`, 'Excluir') !== null && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button>
-      </div>
-    ))}
+    {!loans ? <p className="animate-pulse">Carregando…</p> : (
+      <div className="card overflow-x-auto !p-0"><table className="w-full whitespace-nowrap text-sm">
+        <thead className="bg-slate-50 text-slate-500"><tr>{['Cliente', 'Situação', 'Empréstimos', 'Emprestado', 'Recebido', 'Pendente', 'Lucro', 'Ações'].map((h, i) => <th key={h} className={`p-3 ${i > 1 && i < 7 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+        <tbody>{list.filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => {
+          const ls = loans.filter(l => l.client_id === c.id), t = stats(ls)
+          const cor = { 'Em atraso': 'bg-red-100 text-red-800', 'Em aberto': 'bg-orange-100 text-orange-800', Quitado: 'bg-green-100 text-green-800' }[t.situacao] ?? 'bg-slate-100'
+          return (<tr key={c.id} className="border-t border-slate-100 hover:bg-blue-50">
+            <td className="p-3"><Link className="font-semibold text-blue-800 hover:underline" to={`/clientes/${c.id}`}>{c.name}</Link></td>
+            <td className="p-3"><span className={`rounded-full px-2 py-1 text-xs font-medium ${cor}`}>{t.situacao}</span></td>
+            {[ls.length, brl(t.emprestado), brl(t.recebido), brl(t.pendente), `${brl(t.lucro)} (${t.pct})`].map((x, i) => <td key={i} className="p-3 text-right tabular-nums">{x}</td>)}
+            <td className="p-3"><button className="link mr-3" onClick={async () => { const n = clean(await dialogo('Novo nome do cliente', 'Salvar', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
+              <button className="link !text-red-700" onClick={async () => await dialogo(`Excluir ${c.name}?`, 'Excluir') !== null && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button></td>
+          </tr>)
+        })}</tbody>
+      </table></div>)}
   </>)
 }
 
