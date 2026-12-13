@@ -11,5 +11,7 @@ export const stats = (ls: Loan[]) => {
   const emprestado = sum(ls, l => Number(l.principal_amount)), recebido = sum(ls, l => paid(l))
   const pendente = sum(ls, l => Number(l.total_amount)) - recebido
   const situacao = !ls.length ? 'Sem empréstimos' : late(ls).length ? 'Em atraso' : pendente > 0.004 ? 'Em aberto' : 'Quitado'
-  return { emprestado, recebido, pendente, situacao }
+  const lucro = sum(ls, l => paid(l) * l.interest_amount / l.total_amount), lucroTotal = sum(ls, l => Number(l.interest_amount))
+  const pct = emprestado ? (lucro * 100 / emprestado).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '0%'
+  return { emprestado, recebido, pendente, situacao, lucro, lucroTotal, pct }
 }

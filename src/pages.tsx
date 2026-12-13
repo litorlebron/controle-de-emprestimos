@@ -45,7 +45,7 @@ export function Clientes() {
     {list.filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => (
       <div key={c.id} className="card mb-2 flex items-center gap-3">
         <div className="min-w-0 flex-1 break-words"><Link className="font-semibold text-blue-800 underline" to={`/clientes/${c.id}`}>{c.name}</Link>
-          {loans ? (() => { const ls = loans.filter(l => l.client_id === c.id), t = stats(ls); return <p className={`text-sm ${t.situacao === 'Em atraso' ? 'text-red-700' : ''}`}>{t.situacao}. {ls.length} empréstimo(s). Emprestado {brl(t.emprestado)}, recebido {brl(t.recebido)}, pendente {brl(t.pendente)}</p> })() : <p className="animate-pulse text-sm">Carregando…</p>}</div>
+          {loans ? (() => { const ls = loans.filter(l => l.client_id === c.id), t = stats(ls); return <p className={`text-sm ${t.situacao === 'Em atraso' ? 'text-red-700' : ''}`}>{t.situacao}. {ls.length} empréstimo(s). Emprestado {brl(t.emprestado)}, recebido {brl(t.recebido)}, pendente {brl(t.pendente)}. Lucro recebido {brl(t.lucro)} ({t.pct})</p> })() : <p className="animate-pulse text-sm">Carregando…</p>}</div>
         <button className="link" onClick={async () => { const n = clean(await dialogo('Novo nome do cliente', 'Salvar', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
         <button className="link" onClick={async () => await dialogo(`Excluir ${c.name}?`, 'Excluir') !== null && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button>
       </div>

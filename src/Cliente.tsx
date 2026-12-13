@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { brl, data, db, hoje } from './lib'
 import { Loan, LOANS, stats } from './finance'
 
@@ -12,11 +13,27 @@ export default function Cliente() {
   }, [id])
   if (error) return <p role="alert">Não foi possível carregar o cliente.</p>
   if (!v) return <p className="animate-pulse">Carregando…</p>
-  const t = stats(v.loans)
+  const t = stats(v.loans), real = (x: number) => brl(x)
+  const meses: Record<string, number> = {}
+  v.loans.forEach(l => l.installments.forEach(i => i.payments.forEach(p => { const m = p.payment_date.slice(0, 7); meses[m] = (meses[m] ?? 0) + p.amount_paid * l.interest_amount / l.total_amount })))
+  const porMes = Object.keys(meses).sort().map(m => ({ name: `${m.slice(5)}/${m.slice(2, 4)}`, v: Math.round(meses[m] * 100) / 100 }))
+  const geral = [{ name: 'Emprestado', v: t.emprestado, cor: '#172554' }, { name: 'Recebido', v: t.recebido, cor: '#16a34a' }, { name: 'Pendente', v: t.pendente, cor: '#ea580c' }]
+  const falta = Math.max(0, t.lucroTotal - t.lucro)
   return (<div className="space-y-4">
     <Link className="link" to="/clientes">Voltar para clientes</Link>
     <h1>{v.name}</h1>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Emprestado', brl(t.emprestado)], ['Recebido', brl(t.recebido)], ['Pendente', brl(t.pendente)], ['Situação', t.situacao]].map(([k, x]) => <p key={k} className="card">{k}<b className="block text-lg text-blue-950">{x}</b></p>)}</div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Emprestado', brl(t.emprestado)], ['Recebido', brl(t.recebido)], ['Pendente', brl(t.pendente)], ['Situação', t.situacao], ['Lucro recebido', brl(t.lucro)], ['Lucro a receber', brl(falta)], ['Lucro total', brl(t.lucroTotal)], ['% já lucrado sobre o emprestado', t.pct]].map(([k, x]) => <p key={k} className="card">{k}<b className="block text-lg text-blue-950">{x}</b></p>)}</div>
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="card"><h2>Resumo financeiro</h2><ResponsiveContainer width="100%" height={220}>
+        <BarChart data={geral}><XAxis dataKey="name" fontSize={12} /><YAxis fontSize={12} width={50} /><Tooltip formatter={real} /><Bar dataKey="v" name="Valor">{geral.map(g => <Cell key={g.name} fill={g.cor} />)}</Bar></BarChart>
+      </ResponsiveContainer></div>
+      <div className="card"><h2>Lucro</h2><ResponsiveContainer width="100%" height={190}>
+        <PieChart><Pie data={[{ name: 'Recebido', v: t.lucro }, { name: 'A receber', v: falta }]} dataKey="v" innerRadius={50} outerRadius={80}><Cell fill="#16a34a" /><Cell fill="#ea580c" /></Pie><Tooltip formatter={real} /></PieChart>
+      </ResponsiveContainer><p className="text-center text-sm"><span className="text-green-700">Recebido</span> · <span className="text-orange-700">A receber</span></p></div>
+      <div className="card"><h2>Lucro recebido por mês</h2><ResponsiveContainer width="100%" height={220}>
+        <BarChart data={porMes}><XAxis dataKey="name" fontSize={11} /><YAxis fontSize={12} width={45} /><Tooltip formatter={real} /><Bar dataKey="v" name="Lucro" fill="#1d4ed8" /></BarChart>
+      </ResponsiveContainer></div>
+    </div>
     {v.loans.map(l => (
       <div key={l.id} className="card">
         <h2>Empréstimo de {data(l.loan_date)}: {brl(l.principal_amount)} (a pagar {brl(l.total_amount)})</h2>
