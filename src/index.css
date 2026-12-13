@@ -2,6 +2,7 @@
 @layer components{
 body{@apply bg-slate-50 text-slate-700}
 h1{@apply text-2xl font-bold text-blue-950 mb-4}
+h2{@apply text-base font-semibold text-blue-950 mb-2}
 .card{@apply bg-white rounded-xl border border-slate-200 shadow-sm p-4}
 .input{@apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2}
 .btn{@apply rounded-lg bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50}

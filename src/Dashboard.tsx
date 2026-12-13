@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react'
+import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { brl, data, db, hoje } from './lib'
+
+type Loan = { id: string; client_id: string; principal_amount: number; interest_amount: number; total_amount: number; loan_date: string; status: string
+  installments: { due_date: string; status: string; payments: { amount_paid: number }[] }[] }
+type Client = { id: string; name: string }
+const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0)
+const paid = (l: Loan) => sum(l.installments, i => sum(i.payments, p => Number(p.amount_paid)))
+const totals = (ls: Loan[]) => {
+  const emprestado = sum(ls, l => Number(l.principal_amount)), recebido = sum(ls, paid)
+  return { emprestado, recebido, lucro: sum(ls, l => paid(l) * l.interest_amount / l.total_amount), pendente: sum(ls, l => Number(l.total_amount)) - recebido }
+}
+const status = (l: Loan) => l.status === 'pago' ? 'Pago' : l.installments.some(i => i.status !== 'pago' && i.due_date < hoje()) ? 'Atrasado' : l.status === 'parcial' ? 'Parcialmente pago' : 'Pendente'
+const due = (l: Loan) => { const open = l.installments.filter(i => i.status !== 'pago'); const d = (open.length ? open : l.installments).map(i => i.due_date).sort(); return open.length ? d[0] : d[d.length - 1] }
+const color: Record<string, string> = { Pago: 'bg-green-100 text-green-800', Atrasado: 'bg-red-100 text-red-800', Pendente: 'bg-orange-100 text-orange-800', 'Parcialmente pago': 'bg-blue-100 text-blue-800' }
+const money = (v: number) => brl(v)
+
+function Chart({ title, rows }: { title: string; rows: { name: string; v: number }[] }) {
+  return (
+    <div className="card"><h2>{title}</h2>
+      <ResponsiveContainer width="100%" height={240}>
+        <BarChart data={rows}><XAxis dataKey="name" fontSize={12} /><YAxis fontSize={12} width={50} /><Tooltip formatter={money} /><Bar dataKey="v" name="Valor" fill="#1d4ed8" radius={[6, 6, 0, 0]} /></BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+export default function Dashboard() {
+  const [loans, setLoans] = useState<Loan[]>(), [clients, setClients] = useState<Client[]>([]), [qtd, setQtd] = useState(5), [error, setError] = useState(false)
+  useEffect(() => {
+    Promise.all([
+      db.from('loans').select('*,installments(due_date,status,payments(amount_paid))').order('created_at', { ascending: false }),
+      db.from('clients').select('id,name').order('name'),
+    ]).then(([l, c]) => { if (l.error || c.error) return setError(true); setLoans(l.data as Loan[]); setClients(c.data) })
+  }, [])
+  if (error) return <p role="alert">Não foi possível carregar o Dashboard. Atualize a página.</p>
+  if (!loans) return <p className="animate-pulse">Carregando…</p>
+  const t = totals(loans), pagos = loans.filter(l => l.status === 'pago').length, abertos = loans.length - pagos
+  const name = (id: string) => clients.find(c => c.id === id)?.name ?? ''
+  const people = clients.map(c => { const ls = loans.filter(l => l.client_id === c.id); return { ...c, ls, ...totals(ls) } })
+  const pct = (n: number) => loans.length ? Math.round(n * 100 / loans.length) : 0
+  return (<div className="space-y-5">
+    <h1>Dashboard</h1>
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
+      {[['Total emprestado', brl(t.emprestado)], ['Total recebido', brl(t.recebido)], ['Lucro recebido', brl(t.lucro)], ['Clientes', clients.length], ['Empréstimos pendentes', abertos], ['Empréstimos pagos', pagos]].map(([k, v]) => (
+        <div key={k} className="card border-t-4 border-t-blue-700"><p className="text-sm text-slate-500">{k}</p><p className="text-xl font-bold text-blue-950">{v}</p></div>
+      ))}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Chart title="Emprestado por cliente" rows={people.filter(p => p.emprestado).sort((a, b) => b.emprestado - a.emprestado).map(p => ({ name: p.name, v: p.emprestado }))} />
+      <div className="card"><h2>Status geral</h2>
+        <ResponsiveContainer width="100%" height={200}>
+          <PieChart><Pie data={[{ name: 'Pagos', v: pagos }, { name: 'Pendentes', v: abertos }]} dataKey="v" innerRadius={55} outerRadius={85}><Cell fill="#16a34a" /><Cell fill="#ea580c" /></Pie><Tooltip /></PieChart>
+        </ResponsiveContainer>
+        <p className="text-center text-sm"><span className="text-green-700">Pagos: {pagos} ({pct(pagos)}%)</span> · <span className="text-orange-700">Pendentes: {abertos} ({pct(abertos)}%)</span></p>
+      </div>
+      <Chart title="Recebido e pendente" rows={[{ name: 'Recebido', v: t.recebido }, { name: 'Pendente', v: t.pendente }]} />
+    </div>
+    <div className="card">
+      <div className="mb-3 flex justify-between gap-2"><h2>Empréstimos recentes</h2>
+        <select aria-label="Quantidade" className="input !w-auto" value={qtd} onChange={e => setQtd(Number(e.target.value))}>{[5, 10, 15, 20, 0].map(n => <option key={n} value={n}>{n ? `Últimos ${n}` : 'Todos'}</option>)}</select>
+      </div>
+      <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm">
+        <thead><tr className="border-b text-slate-500">{['Cliente', 'Data', 'Emprestado', 'A pagar', 'Vencimento', 'Status'].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+        <tbody>{loans.slice(0, qtd || loans.length).map(l => (
+          <tr key={l.id} className="border-b border-slate-100">
+            {[name(l.client_id), data(l.loan_date), brl(l.principal_amount), brl(l.total_amount), data(due(l))].map((v, i) => <td key={i} className="p-2">{v}</td>)}
+            <td className="p-2"><span className={`rounded-full px-2 py-1 ${color[status(l)]}`}>{status(l)}</span></td>
+          </tr>))}</tbody>
+      </table></div>
+    </div>
+    <h2>Relatório por pessoa</h2>
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{people.map(p => {
+      const parcelas = sum(p.ls, l => l.installments.filter(i => i.status !== 'pago').length)
+      return (<div key={p.id} className={`card ${parcelas ? 'border-l-4 border-l-orange-500' : ''}`}>
+        <b className="text-blue-950">{p.name}</b>
+        <p>Emprestado: {brl(p.emprestado)}</p><p>Recebido: {brl(p.recebido)}</p><p>Lucro recebido: {brl(p.lucro)}</p>
+        <p>Empréstimos: {p.ls.length}</p><p>Parcelas pendentes: {parcelas}</p><p className="font-bold">Pendente: {brl(p.pendente)}</p>
+      </div>)
+    })}</div>
+  </div>)
+}

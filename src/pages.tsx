@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
+import Money from './Money'
 import { brl, data, db, hoje } from './lib'
 
 type Client = { id: string; name: string }
@@ -48,38 +49,44 @@ export function Clientes() {
 
 export function NovoEmprestimo() {
   const { list, error } = useClients()
-  const [value, setValue] = useState(''), [client, setClient] = useState(''), [date, setDate] = useState(hoje())
-  const [week, setWeek] = useState(1), [type, setType] = useState('avista'), [n, setN] = useState(1)
+  const [cents, setCents] = useState(0), [custom, setCustom] = useState(0), [client, setClient] = useState(''), [date, setDate] = useState(hoje())
+  const [week, setWeek] = useState(0), [type, setType] = useState('avista'), [n, setN] = useState(1)
   const [due, setDue] = useState<string[]>([]), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
   const [id, setId] = useState(() => crypto.randomUUID())
-  const cents = Math.round(Number(value) * 100)
   const interest = (w: number) => Math.round(cents * w / 10)
-  const total = cents + interest(week)
+  const total = custom || (week && cents ? cents + interest(week) : 0)
+  const juros = total ? total - cents : 0
   const count = type === 'avista' ? 1 : n
   const base = Math.floor(total / count)
   async function save(e: FormEvent) {
     e.preventDefault()
     if (cents <= 0) return setMsg('Informe o valor emprestado.')
+    if (!total || total < cents) return setMsg('Escolha uma semana ou informe um valor final igual ou maior que o emprestado.')
     const dates = Array.from({ length: count }, (_, i) => due[i])
     if (dates.some(d => !d || d < date)) return setMsg('Preencha os vencimentos com datas a partir do empréstimo.')
+    if (!confirm(`Salvar empréstimo de ${brl(cents / 100)} com valor final de ${brl(total / 100)}?`)) return
     setBusy(true); setMsg('')
-    const { error } = await db.rpc('create_loan', { p_id: id, p_client: client, p_principal: cents / 100, p_week: week, p_type: type, p_date: date, p_due: dates })
+    const { error } = await db.rpc('create_loan_total', { p_total: total / 100, p_id: id, p_client: client, p_principal: cents / 100, p_week: week || 1, p_type: type, p_date: date, p_due: dates })
     setBusy(false)
     if (error && error.code !== '23505') return setMsg('Não foi possível salvar. Tente novamente.')
-    setMsg('Empréstimo salvo.'); setValue(''); setDue([]); setId(crypto.randomUUID())
+    setMsg('Empréstimo salvo.'); setCents(0); setCustom(0); setWeek(0); setDue([]); setId(crypto.randomUUID())
   }
   return (
     <form onSubmit={save} className="space-y-4">
       <h1>Novo empréstimo</h1>
-      <input className="input" type="number" min="0.01" step="0.01" required placeholder="Valor emprestado (R$)" value={value} onChange={e => setValue(e.target.value)} />
+      <Money label="Valor emprestado" cents={cents} onChange={c => { setCents(c); setCustom(0) }} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[1, 2, 3, 4].map(w => (
-          <button type="button" key={w} aria-pressed={week === w} onClick={() => setWeek(w)} className={`card text-left ${week === w ? 'ring-2 ring-blue-700' : ''}`}>
+          <button type="button" key={w} aria-pressed={!custom && week === w} onClick={() => { setWeek(w); setCustom(0) }} className={`card text-left ${!custom && week === w ? 'ring-2 ring-blue-700 !bg-blue-50' : ''}`}>
             <b className="text-blue-950">{w}ª semana</b>
             <p>Valor: {brl(cents / 100)}</p><p>Juros: {brl(interest(w) / 100)}</p>
             <p className="font-bold">Total: {brl((cents + interest(w)) / 100)}</p>
           </button>
         ))}
+      </div>
+      <Money label="Ou informe um valor final personalizado" cents={custom} onChange={setCustom} />
+      <div className="card grid grid-cols-2 gap-3 bg-blue-50 md:grid-cols-4">
+        {[['Emprestado', brl(cents / 100)], ['Valor final', brl(total / 100)], ['Juros', brl(juros / 100)], ['Percentual', `${cents && total ? (juros * 100 / cents).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : 0}%`]].map(([k, v]) => <p key={k}>{k}<b className="block text-lg text-blue-950">{v}</b></p>)}
       </div>
       <select className="input" required value={client} onChange={e => setClient(e.target.value)}>
         <option value="">Selecione o cliente</option>
