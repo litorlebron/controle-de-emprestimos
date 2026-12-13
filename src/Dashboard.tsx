@@ -44,7 +44,8 @@ export default function Dashboard() {
   const [from, to] = range(periodo), dentro = loans.filter(l => l.loan_date >= from && l.loan_date <= to)
   const totals = (all: Loan[]) => {
     const ls = all.filter(l => dentro.includes(l))
-    return { emprestado: sum(ls, l => Number(l.principal_amount)), recebido: sum(all, l => paid(l, from, to)),
+    return { total: sum(ls, l => Number(l.total_amount)), lucroTotal: sum(ls, l => Number(l.interest_amount)), falta: sum(ls, l => (l.total_amount - paid(l)) * l.interest_amount / l.total_amount),
+      emprestado: sum(ls, l => Number(l.principal_amount)), recebido: sum(all, l => paid(l, from, to)),
       lucro: sum(all, l => paid(l, from, to) * l.interest_amount / l.total_amount), pendente: sum(ls, l => l.total_amount - paid(l)) }
   }
   const t = totals(loans), pagos = dentro.filter(l => l.status === 'pago').length, abertos = dentro.length - pagos
@@ -55,8 +56,8 @@ export default function Dashboard() {
   return (<div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="!mb-0">Dashboard</h1>
       <select aria-label="Período" className="input !w-auto" value={periodo} onChange={e => setPeriodo(e.target.value)}>{PERIODOS.map(p => <option key={p}>{p}</option>)}</select></div>
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
-      {[['Total emprestado', brl(t.emprestado)], ['Total recebido', brl(t.recebido)], ['Lucro recebido', brl(t.lucro)], ['Clientes', clients.length], ['Empréstimos pendentes', abertos], ['Empréstimos pagos', pagos]].map(([k, v]) => (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {[['Total emprestado', brl(t.emprestado)], ['Total com juros (pago + a pagar)', brl(t.total)], ['Já recebido', brl(t.recebido)], ['Lucro total', brl(t.lucroTotal)], ['Lucro já recebido', brl(t.lucro)], ['Lucro a receber', brl(t.falta)], ['Clientes', clients.length], ['Empréstimos pendentes', abertos], ['Empréstimos pagos', pagos]].map(([k, v]) => (
         <div key={k} className="card border-t-4 border-t-blue-700"><p className="text-sm text-slate-500">{k}</p><p className="text-xl font-bold text-blue-950">{v}</p></div>
       ))}
     </div>
