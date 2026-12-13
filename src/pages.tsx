@@ -1,4 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Loan, LOANS, stats, addDays } from './finance'
 import Money from './Money'
 import { brl, data, db, hoje } from './lib'
 
@@ -18,6 +20,8 @@ function useClients() {
 export function Clientes() {
   const { list, load, error } = useClients()
   const [name, setName] = useState(''), [q, setQ] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const [loans, setLoans] = useState<Loan[]>()
+  useEffect(() => { db.from('loans').select(LOANS).then(r => r.error ? setMsg('Não foi possível carregar os valores.') : setLoans(r.data as Loan[])) }, [])
   async function run(op: PromiseLike<{ error: { code: string } | null }>, ok: string) {
     setBusy(true)
     const { error } = await op
@@ -39,7 +43,8 @@ export function Clientes() {
     <input className="input mb-3" placeholder="Pesquisar" value={q} onChange={e => setQ(e.target.value)} />
     {list.filter(c => c.name.toLowerCase().includes(q.toLowerCase())).map(c => (
       <div key={c.id} className="card mb-2 flex items-center gap-3">
-        <span className="min-w-0 flex-1 break-words">{c.name}</span>
+        <div className="min-w-0 flex-1 break-words"><Link className="font-semibold text-blue-800 underline" to={`/clientes/${c.id}`}>{c.name}</Link>
+          {loans ? (() => { const ls = loans.filter(l => l.client_id === c.id), t = stats(ls); return <p className={`text-sm ${t.situacao === 'Em atraso' ? 'text-red-700' : ''}`}>{t.situacao}. {ls.length} empréstimo(s). Emprestado {brl(t.emprestado)}, recebido {brl(t.recebido)}, pendente {brl(t.pendente)}</p> })() : <p className="animate-pulse text-sm">Carregando…</p>}</div>
         <button className="link" onClick={() => { const n = clean(prompt('Novo nome', c.name) ?? ''); if (n) run(db.from('clients').update({ name: n }).eq('id', c.id), 'Nome atualizado.') }}>Editar</button>
         <button className="link" onClick={() => confirm(`Excluir ${c.name}?`) && run(db.from('clients').delete().eq('id', c.id), 'Cliente excluído.')}>Excluir</button>
       </div>
@@ -113,12 +118,12 @@ export function NovoEmprestimo() {
   )
 }
 
-type Row = { id: string; loan_id: string; installment_number: number; amount: number; due_date: string; loans: { loan_date: string; clients: { name: string } } }
+type Row = { id: string; loan_id: string; installment_number: number; amount: number; due_date: string; loans: { loan_date: string; status: string; clients: { name: string } } }
 
 export function Pendentes() {
   const [rows, setRows] = useState<Row[]>(), [msg, setMsg] = useState(''), [sel, setSel] = useState(''), [date, setDate] = useState(hoje()), [busy, setBusy] = useState(false)
   const load = useCallback(async () => {
-    const r = await db.from('installments').select('id,loan_id,installment_number,amount,due_date,loans(loan_date,clients(name))').neq('status', 'pago').order('due_date')
+    const r = await db.from('installments').select('id,loan_id,installment_number,amount,due_date,loans(loan_date,status,clients(name))').neq('status', 'pago').order('due_date')
     if (r.error) setMsg('Não foi possível carregar as parcelas.'); else setRows(r.data as unknown as Row[])
   }, [])
   useEffect(() => { load() }, [load])
@@ -127,15 +132,19 @@ export function Pendentes() {
     const { error } = await db.rpc('pay_installment', { p_id: id, p_date: date })
     setBusy(false); setSel(''); setMsg(error ? 'Não foi possível registrar o pagamento.' : 'Pagamento registrado.'); load()
   }
+  const [cat, setCat] = useState('Todos'), [busca, setBusca] = useState('')
+  const cats: Record<string, (r: Row) => boolean> = { Todos: () => true, Vencidos: r => r.due_date < hoje(), 'Vencem hoje': r => r.due_date === hoje(), 'Próximos 7 dias': r => r.due_date > hoje() && r.due_date <= addDays(7), 'Parcialmente pagos': r => r.loans.status === 'parcial' }
   const name = (r: Row) => r.loans.clients.name
   return (<>
     <h1>Pagamentos pendentes</h1>
     <p role="status" className="mb-2">{msg}</p>
+    <input className="input mb-2" placeholder="Pesquisar cliente" value={busca} onChange={e => setBusca(e.target.value)} />
+    <div className="mb-3 flex flex-wrap gap-2">{Object.keys(cats).map(k => <button key={k} aria-pressed={cat === k} onClick={() => setCat(k)} className={`rounded-full border px-3 py-1 text-sm ${cat === k ? 'bg-blue-700 text-white' : 'bg-white'}`}>{k} ({rows?.filter(cats[k]).length ?? 0})</button>)}</div>
     {!rows ? <p>Carregando…</p> : rows.length === 0 ? <p>Nenhuma parcela em aberto.</p> :
-      [...rows].sort((a, b) => name(a).localeCompare(name(b))).map(r => {
+      rows.filter(r => cats[cat](r) && name(r).toLowerCase().includes(busca.toLowerCase())).sort((a, b) => name(a).localeCompare(name(b))).map(r => {
         const late = Math.max(0, Math.round((Date.parse(hoje()) - Date.parse(r.due_date)) / 864e5))
         return (
-          <div key={r.id} className="card mb-2">
+          <div key={r.id} className={`card mb-2 ${late ? 'border-l-4 !border-l-red-600' : ''}`}>
             <b className="text-blue-950">{name(r)}</b>
             <p>Empréstimo de {data(r.loans.loan_date)} (#{r.loan_id.slice(0, 8)}), parcela {r.installment_number}: {brl(r.amount)}</p>
             <p className={late ? 'text-red-700' : 'text-orange-700'}>Vence em {data(r.due_date)}. {late ? `Atrasado há ${late} dia(s).` : 'Pendente.'}</p>
